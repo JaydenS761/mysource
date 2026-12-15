@@ -77,6 +77,12 @@
     border: 1px solid rgba(255,255,255,.4);
     box-shadow: 0 0 40px rgba(140,200,255,.5);
   }
+  .card .thumb.stars {
+    background:
+      repeating-conic-gradient(from 0deg at 50% 50%, rgba(200,225,255,.35) 0deg .6deg, transparent .6deg 9deg),
+      radial-gradient(circle at 50% 50%, #cfe3ff 0, rgba(120,160,255,.6) 4%, rgba(90,40,160,.45) 30%, #03040c 70%);
+  }
+  .card .thumb.stars span { display: none; }
   .card h2 { font-size: 19px; }
   .card p { color: var(--muted); font-size: 15px; line-height: 1.5; }
   .card .path { font-size: 13px; color: #9fd8ff; }
@@ -122,6 +128,14 @@
       file: 'glass-globe.html',
       title: 'Crystal Earth',
       desc: 'three.js로 만든 글래스모피즘 지구본 (16:9). 드래그로 회전, 스크롤로 확대/축소.',
+      thumb: 'globe',
+    },
+    {
+      path: 'starfield',
+      file: 'starfield.html',
+      title: 'Starfield',
+      desc: '우주 공간에서 별들이 지나가는 three.js 장면. 마우스로 방향을 틀고, 스페이스바로 워프.',
+      thumb: 'stars',
     },
   ];
 
@@ -145,7 +159,7 @@
         <div class="grid">
           ${routes.map((r) => `
             <a class="card glass" href="#/${esc(r.path)}">
-              <div class="thumb"><span></span></div>
+              <div class="thumb ${esc(r.thumb || 'globe')}"><span></span></div>
               <h2>${esc(r.title)}</h2>
               <p>${esc(r.desc)}</p>
               <div class="path">#/${esc(r.path)}</div>
