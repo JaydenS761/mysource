@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Glassmorphism Globe · three.js</title>
+<style>
+  :root {
+    --glass-bg: rgba(255, 255, 255, 0.08);
+    --glass-border: rgba(255, 255, 255, 0.22);
+    --glass-highlight: rgba(255, 255, 255, 0.35);
+    --text: #eef3ff;
+    --muted: rgba(230, 238, 255, 0.62);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #05060f;
+    font-family: "Pretendard", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    color: var(--text);
+    overflow: hidden;
+  }
+  body { display: grid; place-items: center; }
+
+  /* 16:9 stage that always fits the viewport */
+  .stage {
+    position: relative;
+    width: min(100vw, calc(100vh * 16 / 9));
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    border-radius: 18px;
+    background:
+      radial-gradient(60% 80% at 15% 20%, #3b1d8f 0%, transparent 60%),
+      radial-gradient(50% 70% at 85% 80%, #0e5d8c 0%, transparent 60%),
+      radial-gradient(40% 50% at 80% 15%, #8a1f6b 0%, transparent 60%),
+      linear-gradient(135deg, #0a0b1e 0%, #0b1030 50%, #071423 100%);
+    container-type: inline-size;
+  }
+
+  /* soft floating color blobs behind everything */
+  .blob {
+    position: absolute; border-radius: 50%;
+    filter: blur(60px); opacity: .55; pointer-events: none;
+    animation: float 18s ease-in-out infinite alternate;
+  }
+  .blob.b1 { width: 32%; aspect-ratio: 1; left: 8%; top: 52%; background: #6d4dff; }
+  .blob.b2 { width: 26%; aspect-ratio: 1; right: 6%; top: 6%; background: #ff4fb3; animation-delay: -6s; }
+  .blob.b3 { width: 22%; aspect-ratio: 1; left: 48%; bottom: -8%; background: #19c6ff; animation-delay: -11s; }
+  @keyframes float {
+    0%   { transform: translate(0, 0) scale(1); }
+    100% { transform: translate(4%, -6%) scale(1.15); }
+  }
+
+  canvas#globe {
+    position: absolute; inset: 0;
+    width: 100% !important; height: 100% !important;
+    display: block; cursor: grab;
+  }
+  canvas#globe:active { cursor: grabbing; }
+
+  /* ---------- glass UI ---------- */
+  .glass {
+    background: linear-gradient(135deg, rgba(255,255,255,.14), rgba(255,255,255,.04));
+    border: 1px solid var(--glass-border);
+    box-shadow:
+      0 8px 32px rgba(0, 0, 0, .35),
+      inset 0 1px 0 var(--glass-highlight),
+      inset 0 -1px 0 rgba(255,255,255,.05);
+    backdrop-filter: blur(18px) saturate(160%);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    border-radius: 1.4cqw;
+  }
+
+  .ui { position: absolute; inset: 0; pointer-events: none; padding: 3cqw; }
+  .ui > * { pointer-events: auto; }
+
+  .title {
+    position: absolute; left: 3cqw; top: 3cqw;
+    padding: 1.6cqw 2cqw; max-width: 30cqw;
+  }
+  .title .eyebrow {
+    font-size: .8cqw; letter-spacing: .3em; text-transform: uppercase;
+    color: var(--muted);
+  }
+  .title h1 {
+    font-size: 2.6cqw; font-weight: 700; line-height: 1.1;
+    margin: .6cqw 0 .7cqw;
+    background: linear-gradient(90deg, #ffffff, #b9c8ff 60%, #ffb3e6);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .title p { font-size: .95cqw; line-height: 1.6; color: var(--muted); }
+
+  .stats {
+    position: absolute; left: 3cqw; bottom: 3cqw;
+    display: flex; gap: 1cqw;
+  }
+  .stat { padding: 1.1cqw 1.5cqw; min-width: 9cqw; }
+  .stat .label { font-size: .7cqw; letter-spacing: .15em; text-transform: uppercase; color: var(--muted); }
+  .stat .value { font-size: 1.7cqw; font-weight: 600; margin-top: .3cqw; font-variant-numeric: tabular-nums; }
+
+  .panel {
+    position: absolute; right: 3cqw; top: 50%; transform: translateY(-50%);
+    width: 19cqw; padding: 1.5cqw;
+    display: flex; flex-direction: column; gap: 1.1cqw;
+  }
+  .panel h2 { font-size: .8cqw; letter-spacing: .25em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+  .row { display: flex; justify-content: space-between; align-items: center; font-size: .95cqw; }
+  .row input[type=range] { width: 9cqw; accent-color: #a99bff; }
+
+  .toggle {
+    position: relative; width: 3cqw; height: 1.6cqw; border-radius: 1cqw;
+    background: rgba(255,255,255,.15); border: 1px solid var(--glass-border);
+    cursor: pointer; transition: background .3s;
+  }
+  .toggle::after {
+    content: ""; position: absolute; top: 50%; left: .2cqw; transform: translateY(-50%);
+    width: 1.15cqw; height: 1.15cqw; border-radius: 50%;
+    background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.35);
+    transition: left .3s;
+  }
+  .toggle.on { background: linear-gradient(90deg, #7b6bff, #ff6fc8); }
+  .toggle.on::after { left: 1.6cqw; }
+
+  .city-list { display: flex; flex-direction: column; gap: .5cqw; }
+  .city {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: .6cqw .8cqw; border-radius: .8cqw;
+    background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08);
+    font-size: .85cqw; cursor: pointer; transition: background .25s, transform .25s;
+  }
+  .city:hover { background: rgba(255,255,255,.14); transform: translateX(-.2cqw); }
+  .city span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .dot { display: inline-block; width: .55cqw; height: .55cqw; border-radius: 50%; margin-right: .5cqw; background: #7ef7ff; box-shadow: 0 0 .6cqw #7ef7ff; }
+
+  .hint {
+    position: absolute; right: 3cqw; bottom: 3cqw;
+    padding: .8cqw 1.2cqw; font-size: .8cqw; color: var(--muted);
+  }
+
+  .loading {
+    position: absolute; inset: 0; display: grid; place-items: center;
+    font-size: 1cqw; letter-spacing: .2em; color: var(--muted);
+    transition: opacity .8s; pointer-events: none;
+  }
+  .loading.hide { opacity: 0; }
+</style>
+</head>
+<body>
+  <div class="stage" id="stage">
+    <div class="blob b1"></div>
+    <div class="blob b2"></div>
+    <div class="blob b3"></div>
+
+    <canvas id="globe"></canvas>
+    <div class="loading" id="loading">LOADING GLOBE…</div>
+
+    <div class="ui">
+      <div class="title glass">
+        <div class="eyebrow">Glassmorphism · three.js</div>
+        <h1>Crystal Earth</h1>
+        <p>유리처럼 투명한 지구본. 드래그해서 회전하고, 스크롤로 확대/축소해 보세요.</p>
+      </div>
+
+      <div class="stats">
+        <div class="stat glass"><div class="label">Longitude</div><div class="value" id="lon">0.0°</div></div>
+        <div class="stat glass"><div class="label">Latitude</div><div class="value" id="lat">0.0°</div></div>
+        <div class="stat glass"><div class="label">UTC</div><div class="value" id="clock">00:00</div></div>
+      </div>
+
+      <div class="panel glass">
+        <h2>Controls</h2>
+        <div class="row"><span>Auto rotate</span><div class="toggle on" id="rotToggle"></div></div>
+        <div class="row"><span>Speed</span><input type="range" id="speed" min="0" max="3" step="0.05" value="1" /></div>
+        <div class="row"><span>Glass blur</span><input type="range" id="rough" min="0" max="0.6" step="0.01" value="0.18" /></div>
+        <h2 style="margin-top:.4cqw">Cities</h2>
+        <div class="city-list" id="cities"></div>
+      </div>
+
+      <div class="hint glass">Drag · Scroll · Click a city</div>
+    </div>
+  </div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const stage  = document.getElementById('stage');
+const canvas = document.getElementById('globe');
+
+/* ---------------- renderer / scene / camera ---------------- */
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene  = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(35, 16 / 9, 0.1, 100);
+camera.position.set(-0.6, 0.5, 9.6);
+const lookTarget = new THREE.Vector3(-0.35, 0, 0);
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.enablePan = false;
+controls.minDistance = 4.2;
+controls.maxDistance = 12;
+controls.autoRotate = false;
+controls.target.copy(lookTarget);
+
+/* ---------------- lights ---------------- */
+scene.add(new THREE.AmbientLight(0xffffff, 0.35));
+const key = new THREE.DirectionalLight(0xffffff, 2.2);
+key.position.set(4, 5, 6);
+scene.add(key);
+const rimPink = new THREE.PointLight(0xff5fc8, 30, 20);
+rimPink.position.set(-5, 2, -3);
+scene.add(rimPink);
+const rimBlue = new THREE.PointLight(0x39c8ff, 30, 20);
+rimBlue.position.set(5, -3, -2);
+scene.add(rimBlue);
+
+/* ---------------- colorful backdrop (gives the glass something to refract) ---------------- */
+const backdrop = new THREE.Group();
+const blobColors = [0x7b5cff, 0xff4fb3, 0x1fc8ff, 0x8affc1];
+blobColors.forEach((c, i) => {
+  const m = new THREE.Mesh(
+    new THREE.SphereGeometry(0.55 + i * 0.1, 32, 32),
+    new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.6 })
+  );
+  const a = (i / blobColors.length) * Math.PI * 2;
+  m.position.set(Math.cos(a) * 2.2, Math.sin(a) * 1.4, -6);
+  m.userData.phase = a;
+  backdrop.add(m);
+});
+scene.add(backdrop);
+
+/* ---------------- globe ---------------- */
+const R = 2;
+const globe = new THREE.Group();
+globe.rotation.z = THREE.MathUtils.degToRad(-23.4);  // axial tilt
+scene.add(globe);
+const spin = new THREE.Group();  // daily rotation lives here
+globe.add(spin);
+
+// Outer glass shell
+const glassMat = new THREE.MeshPhysicalMaterial({
+  color: 0xffffff,
+  metalness: 0,
+  roughness: 0.18,
+  transmission: 1,
+  thickness: 1.6,
+  ior: 1.45,
+  clearcoat: 1,
+  clearcoatRoughness: 0.05,
+  iridescence: 0.6,
+  iridescenceIOR: 1.3,
+  iridescenceThicknessRange: [100, 500],
+  envMapIntensity: 1.2,
+  transparent: true,
+  opacity: 1,
+  specularIntensity: 1,
+  attenuationColor: new THREE.Color(0xcfe3ff),
+  attenuationDistance: 6,
+});
+const shell = new THREE.Mesh(new THREE.SphereGeometry(R, 128, 128), glassMat);
+globe.add(shell);
+
+// Inner frosted core – faint tinted sphere
+const core = new THREE.Mesh(
+  new THREE.SphereGeometry(R * 0.97, 96, 96),
+  new THREE.MeshPhysicalMaterial({
+    color: 0x8fb4ff, roughness: 0.6, transmission: 0.9, thickness: 0.5,
+    transparent: true, opacity: 0.12, side: THREE.BackSide,
+  })
+);
+globe.add(core);
+
+// Latitude / longitude grid
+const gridMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.12 });
+const gridGroup = new THREE.Group();
+for (let lat = -60; lat <= 60; lat += 30) {
+  const r = R * 1.002 * Math.cos(THREE.MathUtils.degToRad(lat));
+  const y = R * 1.002 * Math.sin(THREE.MathUtils.degToRad(lat));
+  const pts = [];
+  for (let i = 0; i <= 128; i++) {
+    const a = (i / 128) * Math.PI * 2;
+    pts.push(new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r));
+  }
+  gridGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), gridMat));
+}
+for (let lon = 0; lon < 180; lon += 30) {
+  const pts = [];
+  for (let i = 0; i <= 128; i++) {
+    const a = (i / 128) * Math.PI * 2;
+    pts.push(new THREE.Vector3(Math.cos(a) * R * 1.002, Math.sin(a) * R * 1.002, 0));
+  }
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), gridMat);
+  line.rotation.y = THREE.MathUtils.degToRad(lon);
+  gridGroup.add(line);
+}
+spin.add(gridGroup);
+
+// Fresnel atmosphere glow
+const atmosphere = new THREE.Mesh(
+  new THREE.SphereGeometry(R * 1.12, 96, 96),
+  new THREE.ShaderMaterial({
+    transparent: true,
+    side: THREE.BackSide,
+    depthWrite: false,
+    uniforms: { c1: { value: new THREE.Color(0x8f7bff) }, c2: { value: new THREE.Color(0x4fd8ff) } },
+    vertexShader: `
+      varying vec3 vN; varying vec3 vP;
+      void main(){
+        vN = normalize(normalMatrix * normal);
+        vec4 mv = modelViewMatrix * vec4(position,1.0);
+        vP = mv.xyz;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      uniform vec3 c1; uniform vec3 c2;
+      varying vec3 vN; varying vec3 vP;
+      void main(){
+        vec3 v = normalize(-vP);
+        float d = dot(vN, v);               // -1 centre .. 0 silhouette (back faces)
+        float f = smoothstep(-0.75, -0.25, d) * smoothstep(0.0, -0.2, d);
+        vec3 col = mix(c1, c2, clamp(vN.y*0.5+0.5, 0.0, 1.0));
+        gl_FragColor = vec4(col, f * 0.55);
+      }`,
+  })
+);
+globe.add(atmosphere);
+
+/* ---------------- helpers ---------------- */
+// Same mapping three.js SphereGeometry uses (u = 0 at lon -180)
+function latLonToVec3(lat, lon, r) {
+  const phi = THREE.MathUtils.degToRad(lon + 180);
+  const theta = THREE.MathUtils.degToRad(90 - lat);
+  return new THREE.Vector3(
+    -r * Math.cos(phi) * Math.sin(theta),
+     r * Math.cos(theta),
+     r * Math.sin(phi) * Math.sin(theta)
+  );
+}
+
+/* ---------------- continents as glowing dots ---------------- */
+function buildLandDots(isLand) {
+  const N = 26000;
+  const positions = [], colors = [];
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  const cA = new THREE.Color(0x9fe8ff), cB = new THREE.Color(0xd7a8ff);
+  for (let i = 0; i < N; i++) {
+    const y = 1 - (i / (N - 1)) * 2;
+    const rad = Math.sqrt(1 - y * y);
+    const t = golden * i;
+    const x = Math.cos(t) * rad, z = Math.sin(t) * rad;
+    const lat = THREE.MathUtils.radToDeg(Math.asin(y));
+    let phi = Math.atan2(z, -x); if (phi < 0) phi += Math.PI * 2;
+    const lon = THREE.MathUtils.radToDeg(phi) - 180;
+    if (!isLand(lat, lon)) continue;
+    positions.push(x * R * 1.006, y * R * 1.006, z * R * 1.006);
+    const c = cA.clone().lerp(cB, (y + 1) / 2);
+    colors.push(c.r, c.g, c.b);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+
+  // round soft sprite
+  const sc = document.createElement('canvas'); sc.width = sc.height = 64;
+  const g = sc.getContext('2d');
+  const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grd.addColorStop(0, 'rgba(255,255,255,1)');
+  grd.addColorStop(0.4, 'rgba(255,255,255,.8)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
+
+  const mat = new THREE.PointsMaterial({
+    size: 0.05, map: new THREE.CanvasTexture(sc), vertexColors: true,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true,
+  });
+  spin.add(new THREE.Points(geo, mat));
+}
+
+// Use the three.js example specular map as a land mask (oceans are bright)
+function loadLandMask() {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = 1024; c.height = 512;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      const data = ctx.getImageData(0, 0, c.width, c.height).data;
+      resolve((lat, lon) => {
+        const px = Math.min(c.width - 1, Math.floor(((lon + 180) / 360) * c.width));
+        const py = Math.min(c.height - 1, Math.floor(((90 - lat) / 180) * c.height));
+        return data[(py * c.width + px) * 4] < 110;
+      });
+    };
+    img.onerror = () => resolve(null);
+    img.src = 'https://raw.githubusercontent.com/mrdoob/three.js/r170/examples/textures/planets/earth_specular_2048.jpg';
+  });
+}
+
+// Fallback: procedural blobs if the texture can't be loaded
+function proceduralLand(lat, lon) {
+  const s = Math.sin(lat * 0.09) * Math.cos(lon * 0.05) +
+            Math.sin(lat * 0.21 + lon * 0.07) * 0.5 +
+            Math.cos(lon * 0.13 - lat * 0.05) * 0.4;
+  return s > 0.45;
+}
+
+/* ---------------- cities ---------------- */
+const cities = [
+  { name: 'Seoul',     lat: 37.57, lon: 126.98 },
+  { name: 'New York',  lat: 40.71, lon: -74.01 },
+  { name: 'London',    lat: 51.51, lon: -0.13 },
+  { name: 'Tokyo',     lat: 35.68, lon: 139.69 },
+  { name: 'Sydney',    lat: -33.87, lon: 151.21 },
+  { name: 'São Paulo', lat: -23.55, lon: -46.63 },
+];
+
+const markerGroup = new THREE.Group();
+spin.add(markerGroup);
+const pulses = [];
+cities.forEach((c) => {
+  const pos = latLonToVec3(c.lat, c.lon, R * 1.01);
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(0.035, 16, 16),
+    new THREE.MeshBasicMaterial({ color: 0x7ef7ff }));
+  dot.position.copy(pos);
+  markerGroup.add(dot);
+
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.05, 0.065, 48),
+    new THREE.MeshBasicMaterial({ color: 0x7ef7ff, transparent: true, side: THREE.DoubleSide, depthWrite: false })
+  );
+  ring.position.copy(pos);
+  ring.lookAt(pos.clone().multiplyScalar(2));
+  ring.userData.offset = Math.random();
+  markerGroup.add(ring);
+  pulses.push(ring);
+});
+
+// Great-circle arcs from Seoul to every other city
+const arcs = [];
+const seoul = latLonToVec3(cities[0].lat, cities[0].lon, R);
+cities.slice(1).forEach((c, i) => {
+  const end = latLonToVec3(c.lat, c.lon, R);
+  const pts = [];
+  const seg = 80;
+  const dist = seoul.angleTo(end);
+  for (let s = 0; s <= seg; s++) {
+    const t = s / seg;
+    const p = seoul.clone().normalize().lerp(end.clone().normalize(), t).normalize();
+    p.multiplyScalar(R * (1.01 + Math.sin(Math.PI * t) * dist * 0.22));
+    pts.push(p);
+  }
+  const geo = new THREE.BufferGeometry().setFromPoints(pts);
+  const mat = new THREE.LineDashedMaterial({
+    color: i % 2 ? 0xff8fdc : 0x8fd8ff, dashSize: 0.08, gapSize: 0.05,
+    transparent: true, opacity: 0.85,
+  });
+  const line = new THREE.Line(geo, mat);
+  line.computeLineDistances();
+  spin.add(line);
+  arcs.push(mat);
+});
+
+/* ---------------- glass orbit ring ---------------- */
+const orbit = new THREE.Mesh(
+  new THREE.TorusGeometry(R * 1.45, 0.025, 24, 256),
+  new THREE.MeshPhysicalMaterial({
+    color: 0xffffff, roughness: 0.05, transmission: 1, thickness: 0.3,
+    ior: 1.5, iridescence: 1, clearcoat: 1,
+  })
+);
+orbit.rotation.x = THREE.MathUtils.degToRad(74);
+orbit.rotation.y = THREE.MathUtils.degToRad(12);
+scene.add(orbit);
+
+const moon = new THREE.Mesh(
+  new THREE.SphereGeometry(0.16, 48, 48),
+  new THREE.MeshPhysicalMaterial({
+    color: 0xffffff, roughness: 0.1, transmission: 1, thickness: 0.4,
+    ior: 1.5, iridescence: 1, clearcoat: 1,
+  })
+);
+scene.add(moon);
+
+// Floating sparkle dust
+{
+  const n = 600, p = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const r = 4 + Math.random() * 6;
+    const a = Math.random() * Math.PI * 2, b = Math.acos(Math.random() * 2 - 1);
+    p[i*3] = r * Math.sin(b) * Math.cos(a);
+    p[i*3+1] = r * Math.cos(b);
+    p[i*3+2] = r * Math.sin(b) * Math.sin(a) - 2;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  const dust = new THREE.Points(g, new THREE.PointsMaterial({
+    color: 0xffffff, size: 0.02, transparent: true, opacity: 0.6, depthWrite: false,
+  }));
+  dust.name = 'dust';
+  scene.add(dust);
+}
+
+/* ---------------- UI wiring ---------------- */
+let autoRotate = true;
+let speed = 1;
+let focusTarget = null;   // target spin.rotation.y when a city is clicked
+
+document.getElementById('rotToggle').addEventListener('click', (e) => {
+  autoRotate = !autoRotate;
+  e.currentTarget.classList.toggle('on', autoRotate);
+});
+document.getElementById('speed').addEventListener('input', (e) => speed = +e.target.value);
+document.getElementById('rough').addEventListener('input', (e) => glassMat.roughness = +e.target.value);
+
+const list = document.getElementById('cities');
+cities.forEach((c) => {
+  const el = document.createElement('div');
+  el.className = 'city';
+  el.innerHTML = `<span><i class="dot"></i>${c.name}</span><span>${c.lat.toFixed(1)}, ${c.lon.toFixed(1)}</span>`;
+  el.addEventListener('click', () => {
+    // rotate so the city's longitude faces the camera (+z)
+    const want = -THREE.MathUtils.degToRad(c.lon + 90);
+    const cur = spin.rotation.y;
+    let diff = (want - cur) % (Math.PI * 2);
+    if (diff > Math.PI) diff -= Math.PI * 2;
+    if (diff < -Math.PI) diff += Math.PI * 2;
+    focusTarget = cur + diff;
+    autoRotate = false;
+    document.getElementById('rotToggle').classList.remove('on');
+  });
+  list.appendChild(el);
+});
+
+const lonEl = document.getElementById('lon');
+const latEl = document.getElementById('lat');
+const clockEl = document.getElementById('clock');
+
+/* ---------------- resize to the 16:9 stage ---------------- */
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(stage);
+resize();
+
+/* ---------------- build land then start ---------------- */
+loadLandMask().then((mask) => {
+  buildLandDots(mask || proceduralLand);
+  document.getElementById('loading').classList.add('hide');
+});
+
+/* ---------------- animate ---------------- */
+const clock = new THREE.Clock();
+const dust = scene.getObjectByName('dust');
+const tmp = new THREE.Vector3();
+
+renderer.setAnimationLoop(() => {
+  const dt = clock.getDelta();
+  const t = clock.elapsedTime;
+
+  if (focusTarget !== null) {
+    spin.rotation.y += (focusTarget - spin.rotation.y) * Math.min(1, dt * 3);
+    if (Math.abs(focusTarget - spin.rotation.y) < 0.001) focusTarget = null;
+  } else if (autoRotate) {
+    spin.rotation.y += dt * 0.12 * speed;
+  }
+
+  // pulsing city rings
+  pulses.forEach((r) => {
+    const k = (t * 0.8 + r.userData.offset) % 1;
+    r.scale.setScalar(1 + k * 2.5);
+    r.material.opacity = 1 - k;
+  });
+  // flowing dashes
+  arcs.forEach((m) => { m.dashOffset = -t * 0.3; });
+
+  // moon on the glass ring
+  const ma = t * 0.35;
+  tmp.set(Math.cos(ma) * R * 1.45, Math.sin(ma) * R * 1.45, 0).applyEuler(orbit.rotation);
+  moon.position.copy(tmp);
+
+  // drifting backdrop blobs
+  backdrop.children.forEach((b) => {
+    const p = b.userData.phase + t * 0.15;
+    b.position.x = Math.cos(p) * 2.2;
+    b.position.y = Math.sin(p * 1.3) * 1.4;
+  });
+  dust.rotation.y = t * 0.02;
+
+  // HUD: longitude facing the camera
+  let facingLon = -THREE.MathUtils.radToDeg(spin.rotation.y) - 90;
+  facingLon = ((facingLon + 180) % 360 + 360) % 360 - 180;
+  const camLat = THREE.MathUtils.radToDeg(Math.asin(camera.position.clone().normalize().y));
+  lonEl.textContent = `${facingLon.toFixed(1)}°`;
+  latEl.textContent = `${camLat.toFixed(1)}°`;
+  const now = new Date();
+  clockEl.textContent = `${String(now.getUTCHours()).padStart(2, '0')}:${String(now.getUTCMinutes()).padStart(2, '0')}`;
+
+  controls.update();
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>

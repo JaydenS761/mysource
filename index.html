@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>mysource · Pages</title>
+<style>
+  :root {
+    --border: rgba(255, 255, 255, 0.2);
+    --text: #eef3ff;
+    --muted: rgba(230, 238, 255, 0.65);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: "Pretendard", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(50% 60% at 10% 10%, #3b1d8f 0%, transparent 60%),
+      radial-gradient(45% 55% at 90% 90%, #0e5d8c 0%, transparent 60%),
+      radial-gradient(35% 45% at 85% 10%, #8a1f6b 0%, transparent 60%),
+      #070a1c;
+    min-height: 100vh;
+    display: flex; flex-direction: column;
+  }
+
+  .glass {
+    background: linear-gradient(135deg, rgba(255,255,255,.13), rgba(255,255,255,.04));
+    border: 1px solid var(--border);
+    box-shadow: 0 8px 32px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.3);
+    backdrop-filter: blur(18px) saturate(160%);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    border-radius: 16px;
+  }
+
+  header {
+    position: sticky; top: 12px; z-index: 10;
+    margin: 12px 16px 0;
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    padding: 10px 16px;
+  }
+  header .brand { font-weight: 700; font-size: 17px; text-decoration: none; color: var(--text); margin-right: auto; }
+  nav { display: flex; gap: 6px; flex-wrap: wrap; }
+  nav a {
+    color: var(--muted); text-decoration: none; font-size: 15px;
+    padding: 10px 14px; border-radius: 10px; min-height: 44px;
+    display: inline-flex; align-items: center;
+    transition: background .2s, color .2s;
+  }
+  nav a:hover { background: rgba(255,255,255,.1); color: var(--text); }
+  nav a.active { background: rgba(255,255,255,.18); color: var(--text); }
+  a:focus-visible, button:focus-visible { outline: 2px solid #9fd8ff; outline-offset: 2px; }
+
+  main { flex: 1; display: flex; flex-direction: column; padding: 16px; }
+  .view { width: 100%; max-width: 1240px; margin: 0 auto; }
+
+  /* home */
+  .hero { padding: 32px 4px 20px; }
+  .hero h1 { font-size: clamp(32px, 5vw, 48px); line-height: 1.05; }
+  .hero p { margin-top: 10px; color: var(--muted); font-size: 16px; max-width: 60ch; line-height: 1.6; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 16px; }
+  .card {
+    display: flex; flex-direction: column; gap: 8px;
+    padding: 20px; text-decoration: none; color: var(--text);
+    transition: transform .25s, background .25s;
+  }
+  .card:hover { transform: translateY(-3px); background: linear-gradient(135deg, rgba(255,255,255,.2), rgba(255,255,255,.07)); }
+  .card .thumb {
+    aspect-ratio: 16 / 9; border-radius: 12px; margin-bottom: 6px;
+    display: grid; place-items: center; overflow: hidden;
+    background: radial-gradient(circle at 50% 50%, rgba(160,200,255,.55), rgba(120,90,255,.25) 35%, transparent 60%),
+                linear-gradient(135deg, #2a1a6e, #0d3d5e);
+  }
+  .card .thumb span {
+    width: 38%; aspect-ratio: 1; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.8), rgba(255,255,255,.15) 40%, rgba(130,200,255,.25));
+    border: 1px solid rgba(255,255,255,.4);
+    box-shadow: 0 0 40px rgba(140,200,255,.5);
+  }
+  .card h2 { font-size: 19px; }
+  .card p { color: var(--muted); font-size: 15px; line-height: 1.5; }
+  .card .path { font-size: 13px; color: #9fd8ff; }
+
+  /* page viewer */
+  .frame-wrap { flex: 1; display: flex; flex-direction: column; gap: 12px; }
+  .frame-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 12px; }
+  .frame-bar h1 { font-size: 17px; margin-right: auto; }
+  .btn {
+    color: var(--text); text-decoration: none; font-size: 15px;
+    padding: 10px 14px; min-height: 44px; border-radius: 10px;
+    background: rgba(255,255,255,.1); border: 1px solid var(--border);
+    display: inline-flex; align-items: center; cursor: pointer;
+  }
+  .btn:hover { background: rgba(255,255,255,.18); }
+  .frame-wrap iframe {
+    flex: 1; width: 100%; min-height: 60vh; border: 0; border-radius: 16px;
+    background: #05060f;
+  }
+
+  /* 404 */
+  .empty { text-align: center; padding: 48px 20px; margin-top: 40px; }
+  .empty h1 { font-size: 40px; }
+  .empty p { color: var(--muted); margin: 10px 0 20px; }
+
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+  <header class="glass">
+    <a class="brand" href="#/">mysource</a>
+    <nav id="nav"></nav>
+  </header>
+  <main id="app"></main>
+
+<script>
+{
+  // 새 페이지를 추가하려면 이 배열에 한 줄을 추가하세요.
+  // path: 주소(#/path), file: 저장소 안의 HTML 파일
+  const routes = [
+    {
+      path: 'glass-globe',
+      file: 'glass-globe.html',
+      title: 'Crystal Earth',
+      desc: 'three.js로 만든 글래스모피즘 지구본 (16:9). 드래그로 회전, 스크롤로 확대/축소.',
+    },
+  ];
+
+  const app = document.getElementById('app');
+  const nav = document.getElementById('nav');
+
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  nav.innerHTML = [`<a href="#/" data-path="">Home</a>`]
+    .concat(routes.map((r) => `<a href="#/${esc(r.path)}" data-path="${esc(r.path)}">${esc(r.title)}</a>`))
+    .join('');
+
+  function home() {
+    document.title = 'mysource · Pages';
+    return `
+      <section class="view">
+        <div class="hero">
+          <h1>Pages</h1>
+          <p>이 저장소의 HTML 페이지 모음입니다. 카드를 누르면 해당 페이지가 열립니다.</p>
+        </div>
+        <div class="grid">
+          ${routes.map((r) => `
+            <a class="card glass" href="#/${esc(r.path)}">
+              <div class="thumb"><span></span></div>
+              <h2>${esc(r.title)}</h2>
+              <p>${esc(r.desc)}</p>
+              <div class="path">#/${esc(r.path)}</div>
+            </a>`).join('')}
+        </div>
+      </section>`;
+  }
+
+  function page(r) {
+    document.title = `${r.title} · mysource`;
+    return `
+      <section class="view frame-wrap">
+        <div class="frame-bar glass">
+          <h1>${esc(r.title)}</h1>
+          <a class="btn" href="#/">← 목록</a>
+          <a class="btn" href="${esc(r.file)}" target="_blank" rel="noopener">새 탭에서 열기</a>
+        </div>
+        <iframe src="${esc(r.file)}" title="${esc(r.title)}" allowfullscreen></iframe>
+      </section>`;
+  }
+
+  function notFound(path) {
+    document.title = '페이지 없음 · mysource';
+    return `
+      <section class="view empty glass">
+        <h1>404</h1>
+        <p>“${esc(path)}” 페이지를 찾을 수 없습니다.</p>
+        <a class="btn" href="#/">목록으로</a>
+      </section>`;
+  }
+
+  function render() {
+    const path = location.hash.replace(/^#\/?/, '').replace(/\/$/, '');
+    const route = routes.find((r) => r.path === path);
+    app.innerHTML = path === '' ? home() : route ? page(route) : notFound(path);
+    for (const a of nav.querySelectorAll('a')) a.classList.toggle('active', a.dataset.path === path);
+    window.scrollTo(0, 0);
+  }
+
+  window.addEventListener('hashchange', render);
+  render();
+}
+</script>
+</body>
+</html>
